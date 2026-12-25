@@ -15,7 +15,7 @@ from config.logger import setup_logging
 
 PLACEHOLDER = "{{iris_desk}}"
 IDENTITY_PLACEHOLDER = "{{iris_identity}}"
-DEVICE_FIELDS = ("v", "waiting", "doing", "stuck", "next", "tasks", "projects", "volume", "volume_rev")
+DEVICE_FIELDS = ("v", "waiting", "doing", "stuck", "next", "tasks", "projects", "volume", "volume_rev", "quiet", "quiet_rev")
 MAX_BYTES = 256 * 1024
 DEFAULT_MAX_AGE = 300
 SEEN_INTERVAL = 10
@@ -24,7 +24,7 @@ logger = setup_logging()
 
 _settings: Dict[str, Any] = {"path": None, "max_age": DEFAULT_MAX_AGE, "readings": {}, "heard": {}, "seen_file": None}
 # 设备最近一次联系：取副屏数据或正在对话都算。写到 `iris_desk.seen_file`，给 xix-desk-feed 转报。
-_seen: Dict[str, Any] = {"volume": None, "written": None}
+_seen: Dict[str, Any] = {"volume": None, "quiet": None, "written": None}
 
 
 def configure(config: Dict[str, Any]) -> None:
@@ -62,16 +62,18 @@ def _apply_readings(config: Dict[str, Any]) -> None:
     tts["correct_words"] = words
 
 
-def touch(volume: Optional[int] = None) -> None:
+def touch(volume: Optional[int] = None, quiet: Optional[bool] = None) -> None:
     """记下设备刚联系过。最多每 10 秒写一次；写失败只记日志，不影响设备。"""
     if volume is not None:
         _seen["volume"] = volume
+    if quiet is not None:
+        _seen["quiet"] = quiet
     path, now = _settings["seen_file"], time.monotonic()
     if not path or (_seen["written"] is not None and now - _seen["written"] < SEEN_INTERVAL):
         return
     _seen["written"] = now
     try:
-        _write_seen(Path(path), {"at": int(time.time()), "volume": _seen["volume"]})
+        _write_seen(Path(path), {"at": int(time.time()), "volume": _seen["volume"], "quiet": _seen["quiet"]})
     except OSError as e:
         logger.bind(tag=TAG).warning(f"写设备联系时间失败: {type(e).__name__}")
 

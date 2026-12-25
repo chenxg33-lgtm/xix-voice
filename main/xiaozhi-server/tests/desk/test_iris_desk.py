@@ -169,17 +169,20 @@ def test_settings_kept_when_iris_fails():
     assert feed.device_settings(Iris(None), {}, got) == got
     untouched = Iris({"name": "小艾", "persona": "", "volume": None, "volume_rev": 0})
     assert "volume" not in feed.device_settings(untouched, {}, {})
+    quiet = Iris({"name": "小艾", "persona": "", "volume": None, "quiet": True, "quiet_rev": 3})
+    got = feed.device_settings(quiet, {}, {})
+    assert (got["quiet"], got["quiet_rev"]) == (True, 3)
 
 
 def test_seen_goes_through_file(snapshot, tmp_path, monkeypatch):
     path, data = snapshot
     feed.write_atomic(path, {**data, "volume": 60, "volume_rev": 1})
     seen = tmp_path / "seen.json"
-    monkeypatch.setattr(iris_desk, "_seen", {"volume": None, "written": None})
+    monkeypatch.setattr(iris_desk, "_seen", {"volume": None, "quiet": None, "written": None})
     iris_desk.configure({"iris_desk": {"snapshot": str(path), "seen_file": str(seen)}})
     token = AuthManager("k" * 32).generate_token("client", "device")
     headers = {"Authorization": f"Bearer {token}", "Device-Id": "device",
-               "Client-Id": "client", "X-Volume": "45"}
+               "Client-Id": "client", "X-Volume": "45", "X-Quiet": "1"}
     handler = DeskHandler({"server": {"auth_key": "k" * 32}})
     assert feed.device_seen(None) == {} and feed.device_seen(str(seen)) == {}
 
@@ -194,7 +197,7 @@ def test_seen_goes_through_file(snapshot, tmp_path, monkeypatch):
 
     asyncio.run(run())
     got = feed.device_seen(str(seen), now=time.time() + 40)
-    assert 39 <= got["seen_age"] <= 41 and got["volume"] == 45
+    assert 39 <= got["seen_age"] <= 41 and (got["volume"], got["quiet"]) == (45, 1)
 
     # 10 秒内不重写；对话不带音量，写的时候保留上次的。
     seen.unlink()

@@ -217,7 +217,7 @@ def collect(iris, owner, exclude=frozenset(), cache=None, now=None):
 
 
 def device_seen(path, now=None):
-    """读语音服务写的文件：设备几秒前联系过、现在音量多少。读不到就不报，不影响快照。"""
+    """读语音服务写的文件：设备几秒前联系过、现在音量多少、是不是勿扰。读不到就不报，不影响快照。"""
     if not path:
         return {}
     try:
@@ -225,19 +225,24 @@ def device_seen(path, now=None):
         out = {"seen_age": max(0, int((time.time() if now is None else now) - body["at"]))}
         if body.get("volume") is not None:
             out["volume"] = int(body["volume"])
+        if body.get("quiet") is not None:
+            out["quiet"] = int(bool(body["quiet"]))
         return out
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {}
 
 
 def device_settings(iris, seen, last):
-    """用户在 Iris 设备页定的名称、性格、音量。取不到就沿用上一次的。"""
+    """用户在 Iris 设备页定的名称、性格、音量、勿扰。取不到就沿用上一次的。"""
     try:
         data = iris.get("/api/v2/voice-device", **seen)["data"]
         out = {"name": clean(data["name"], 12), "persona": clean(data["persona"], 500)}
         if data.get("volume") is not None:
             out["volume"] = int(data["volume"])
             out["volume_rev"] = int(data["volume_rev"])
+        if data.get("quiet_rev"):
+            out["quiet"] = bool(data["quiet"])
+            out["quiet_rev"] = int(data["quiet_rev"])
         return out
     except (FeedError, KeyError, TypeError, ValueError):
         return last

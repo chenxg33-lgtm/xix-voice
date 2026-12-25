@@ -30,7 +30,10 @@ class DeskHandler(BaseHandler):
         if not self._authorized(request):
             return web.json_response({"error": "unauthorized"}, status=401)
         volume = request.headers.get("x-volume", "")
-        iris_desk.touch(int(volume) if volume.isascii() and volume.isdigit() and int(volume) <= 100 else None)
+        iris_desk.touch(
+            int(volume) if volume.isascii() and volume.isdigit() and int(volume) <= 100 else None,
+            {"0": False, "1": True}.get(request.headers.get("x-quiet", "")),
+        )
         data = iris_desk.load()
         if data is None:
             return web.json_response({"error": "unavailable"}, status=503)
