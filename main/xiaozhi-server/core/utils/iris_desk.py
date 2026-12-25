@@ -15,7 +15,7 @@ DEVICE_FIELDS = ("v", "waiting", "doing", "stuck", "next", "tasks", "projects", 
 MAX_BYTES = 256 * 1024
 DEFAULT_MAX_AGE = 300
 
-_settings: Dict[str, Any] = {"path": None, "max_age": DEFAULT_MAX_AGE}
+_settings: Dict[str, Any] = {"path": None, "max_age": DEFAULT_MAX_AGE, "readings": {}}
 # 设备最近一次联系：取副屏数据或正在对话都算。只在内存里，给 xix-desk-feed 转报。
 _seen: Dict[str, Any] = {"at": None, "volume": None}
 
@@ -24,6 +24,27 @@ def configure(config: Dict[str, Any]) -> None:
     desk = config.get("iris_desk") or {}
     _settings["path"] = desk.get("snapshot") or None
     _settings["max_age"] = int(desk.get("max_age_seconds") or DEFAULT_MAX_AGE)
+    _settings["readings"] = {str(k): str(v) for k, v in (desk.get("readings") or {}).items() if k and v}
+    _apply_readings(config)
+
+
+def _apply_readings(config: Dict[str, Any]) -> None:
+    """读音表并进所选 TTS 的替换词：合成时念读音，字幕由 TTS 模块还原成原文。"""
+    if not _settings["readings"]:
+        return
+    tts = (config.get("TTS") or {}).get((config.get("selected_module") or {}).get("TTS"))
+    if not isinstance(tts, dict):
+        return
+    words = list(tts.get("correct_words") or [])
+    known = {item.split("|", 1)[0] for item in words}
+    for word, reading in _settings["readings"].items():
+        # 原样写法放最后：几种大小写共用一个读音，还原字幕时用最后一个。
+        for form in dict.fromkeys((word.lower(), word.upper(), word.capitalize(), word)):
+            if form not in known and form != word:
+                words.append(f"{form}|{reading}")
+        if word not in known:
+            words.append(f"{word}|{reading}")
+    tts["correct_words"] = words
 
 
 def touch(volume: Optional[int] = None) -> None:
@@ -84,4 +105,6 @@ def identity_context() -> str:
         lines.append(f"用户给你起的名字是「{data['name']}」，问起名字就说这个。")
     if data.get("persona"):
         lines.append(f"用户希望你的性格和说话方式：{data['persona']}\n与上面的说法不一致时，以这条为准。")
+    for word, reading in _settings["readings"].items():
+        lines.append(f"「{word}」念作「{reading}」。用户说「{reading}」或同音的词，指的就是「{word}」；你回答时照写「{word}」，不要拆成字母。")
     return "\n".join(lines)

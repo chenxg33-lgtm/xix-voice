@@ -203,3 +203,35 @@ def test_seen_is_reported_to_local_feed_only(snapshot, monkeypatch):
                 return ("192.0.2.1", 8003)
 
     assert asyncio.run(handler.handle_seen(Remote())).status == 403
+
+
+def test_readings_are_spoken_but_not_shown():
+    from core.providers.tts.base import TTSProviderBase
+
+    class Tts(TTSProviderBase):
+        async def text_to_speak(self, text, output_file):
+            pass
+
+    config = {
+        "iris_desk": {"readings": {"abcd": "阿布"}},
+        "selected_module": {"TTS": "X"},
+        "TTS": {"X": {"output_dir": "tmp", "correct_words": ["甲|乙"]}},
+    }
+    iris_desk.configure(config)
+    try:
+        iris_desk.configure(config)  # 重复加载不会重复添加
+        assert config["TTS"]["X"]["correct_words"].count("abcd|阿布") == 1
+        tts = Tts(config["TTS"]["X"], True)
+        for spelling in ("abcd", "ABCD", "Abcd"):
+            tts._pending_prefix = ""
+            spoken = []
+            # 模型逐段吐字，一个词可能被切开。
+            for piece in ("看", spelling[:2], spelling[2:], "官网"):
+                done, tts._pending_prefix = tts._match_stream_text(piece)
+                spoken += done
+            assert "".join(spoken) == "看阿布官网"
+        assert tts._restore_original_text("看阿布官网") == "看abcd官网"
+        assert "「abcd」念作「阿布」" in iris_desk.identity_context()
+    finally:
+        iris_desk.configure({})
+    assert iris_desk.identity_context() == ""

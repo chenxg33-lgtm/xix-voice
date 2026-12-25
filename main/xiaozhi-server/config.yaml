@@ -222,6 +222,9 @@ prompt_template: iris-base-prompt.txt
 iris_desk:
   snapshot: /var/lib/xix-desk/desk.json
   max_age_seconds: 300
+  # 读音表：左边是原文，右边是念法，只影响朗读，屏幕仍显示原文。写在 data/.config.yaml 里
+  # readings:
+  #   abcd: 阿布
 
 # 系统错误时的回复
 system_error_response: "我这边出了点问题，过一会儿再试。"
