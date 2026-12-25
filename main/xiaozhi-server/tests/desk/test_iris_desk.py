@@ -135,6 +135,71 @@ def test_iris_template_renders():
 
     root = Path(__file__).resolve().parents[2]
     text = Template((root / "iris-base-prompt.txt").read_text(encoding="utf-8")).render(
-        base_prompt="你是 Iris", iris_desk=iris_desk.PLACEHOLDER, current_time="{{current_time}}",
+        base_prompt="你是 Iris", iris_desk=iris_desk.PLACEHOLDER,
+        iris_identity=iris_desk.IDENTITY_PLACEHOLDER, current_time="{{current_time}}",
         language="中文", emoji_enabled=False)
-    assert iris_desk.PLACEHOLDER in text and "{{current_time}}" in text
+    assert iris_desk.PLACEHOLDER in text and iris_desk.IDENTITY_PLACEHOLDER in text and "{{current_time}}" in text
+
+
+def test_identity_follows_settings_even_when_stale(snapshot):
+    path, data = snapshot
+    dialogue = Dialogue()
+    dialogue.put(Message(role="system", content="你是 Iris。{{iris_identity}}"))
+    assert dialogue.get_llm_dialogue_with_memory()[0]["content"] == "你是 Iris。"
+    feed.write_atomic(path, {**data, "name": "小艾", "persona": "话少", "updated_at": 0})
+    text = dialogue.get_llm_dialogue_with_memory()[0]["content"]
+    assert "小艾" in text and "话少" in text
+
+
+def test_settings_kept_when_iris_fails():
+    class Iris:
+        def __init__(self, data):
+            self.data, self.asked = data, None
+
+        def get(self, path, **params):
+            self.asked = (path, params)
+            if self.data is None:
+                raise feed.FeedError("HTTP 404")
+            return {"data": self.data}
+
+    iris = Iris({"name": "小艾", "persona": "温和\n话少", "volume": 60, "volume_rev": 2})
+    got = feed.device_settings(iris, {"seen_age": 3}, {})
+    assert got == {"name": "小艾", "persona": "温和 话少", "volume": 60, "volume_rev": 2}
+    assert iris.asked == ("/api/v2/voice-device", {"seen_age": 3})
+    assert feed.device_settings(Iris(None), {}, got) == got
+    untouched = Iris({"name": "小艾", "persona": "", "volume": None, "volume_rev": 0})
+    assert "volume" not in feed.device_settings(untouched, {}, {})
+
+
+def test_seen_is_reported_to_local_feed_only(snapshot, monkeypatch):
+    monkeypatch.setattr(iris_desk, "_seen", {"at": None, "volume": None})
+    path, data = snapshot
+    feed.write_atomic(path, {**data, "volume": 60, "volume_rev": 1})
+    token = AuthManager("k" * 32).generate_token("client", "device")
+    headers = {"Authorization": f"Bearer {token}", "Device-Id": "device",
+               "Client-Id": "client", "X-Volume": "45"}
+    handler = DeskHandler({"server": {"auth_key": "k" * 32}})
+
+    async def run():
+        app = web.Application()
+        app.add_routes([web.get("/xiaozhi/desk", handler.handle_get),
+                        web.get("/xiaozhi/desk/seen", handler.handle_seen)])
+        async with TestClient(TestServer(app)) as client:
+            url = str(client.make_url("")).rstrip("/")
+            ask = lambda: asyncio.to_thread(feed.device_seen, feed.Iris(url, "t").opener, url)
+            assert await ask() == {}
+            body = await (await client.get("/xiaozhi/desk", headers=headers)).json()
+            assert (body["volume"], body["volume_rev"]) == (60, 1)
+            assert await ask() == {"seen_age": 0, "volume": 45}
+
+    asyncio.run(run())
+
+    class Remote:
+        remote = "192.0.2.7"
+
+        class transport:
+            @staticmethod
+            def get_extra_info(_):
+                return ("192.0.2.1", 8003)
+
+    assert asyncio.run(handler.handle_seen(Remote())).status == 403

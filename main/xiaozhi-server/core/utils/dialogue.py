@@ -120,6 +120,11 @@ class Dialogue:
                     iris_desk.PLACEHOLDER, iris_desk.voice_context()
                 )
 
+            if iris_desk.IDENTITY_PLACEHOLDER in full_prompt:
+                full_prompt = full_prompt.replace(
+                    iris_desk.IDENTITY_PLACEHOLDER, iris_desk.identity_context()
+                )
+
             # 填充记忆
             if memory_str is not None:
                 full_prompt = re.sub(

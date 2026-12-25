@@ -1,5 +1,6 @@
 <identity>
 {{base_prompt}}
+{{iris_identity}}
 </identity>
 
 <rules>

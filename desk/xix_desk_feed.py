@@ -9,6 +9,7 @@
   XIX_DESK_TOKEN_FILE  只读令牌文件
   XIX_DESK_OWNER       用户本人的 actor id，用来判断"等你"
   XIX_DESK_OUT         快照文件
+  XIX_DESK_VOICE_URL   语音服务地址，用来问设备在不在线；默认是 Iris 那台机器的 8003 端口
   XIX_DESK_EXCLUDE     不上屏的项目键，逗号分隔，可用通配符，如 webtest-*（可空，含子项目）
 """
 
@@ -215,6 +216,36 @@ def collect(iris, owner, exclude=frozenset(), cache=None, now=None):
     }
 
 
+def device_seen(opener, voice_url):
+    """问语音服务：设备几秒前联系过、现在音量多少。问不到就不报，不影响快照。"""
+    try:
+        with opener.open(voice_url.rstrip("/") + "/xiaozhi/desk/seen", timeout=3) as resp:
+            body = json.load(resp)
+        out = {"seen_age": int(body["age"])}
+        if body.get("volume") is not None:
+            out["volume"] = int(body["volume"])
+        return out
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def device_settings(iris, seen, last):
+    """用户在 Iris 设备页定的名称、性格、音量。取不到就沿用上一次的。"""
+    try:
+        data = iris.get("/api/v2/voice-device", **seen)["data"]
+        out = {"name": clean(data["name"], 12), "persona": clean(data["persona"], 500)}
+        if data.get("volume") is not None:
+            out["volume"] = int(data["volume"])
+            out["volume_rev"] = int(data["volume_rev"])
+        return out
+    except (FeedError, KeyError, TypeError, ValueError):
+        return last
+
+
+def default_voice_url(base):
+    return f"http://{urllib.parse.urlsplit(base).hostname}:8003"
+
+
 def write_atomic(path, data):
     path = Path(path)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".desk.")
@@ -236,11 +267,13 @@ def main():
     token = Path(env["XIX_DESK_TOKEN_FILE"]).read_text(encoding="utf-8").strip()
     iris = Iris(env["XIX_DESK_BASE_URL"], token)
     exclude = frozenset(k.strip() for k in env.get("XIX_DESK_EXCLUDE", "").split(",") if k.strip())
-    cache, last = Cache(), None
+    voice_url = env.get("XIX_DESK_VOICE_URL") or default_voice_url(env["XIX_DESK_BASE_URL"])
+    cache, last, device = Cache(), None, {}
     while True:
         try:
             data = collect(iris, env["XIX_DESK_OWNER"], exclude, cache)
-            write_atomic(env["XIX_DESK_OUT"], data)
+            device = device_settings(iris, device_seen(iris.opener, voice_url), device)
+            write_atomic(env["XIX_DESK_OUT"], {**data, **device})
             status = "ok"
         except (FeedError, KeyError, TypeError, ValueError, OSError) as exc:
             # 只记类型和接口路径，不记标题和令牌

@@ -11,6 +11,9 @@ Iris（只读接口） ← xix-desk-feed（账户 xixdesk，持只读令牌） �
 - 快照里的任务标题会随对话发给语音服务所用的大模型。
 - 快照超过 `iris_desk.max_age_seconds`（默认 5 分钟）视为不可用：接口回 503，语音直说连不上。
 
+- 设备页（Iris `/devices`）上的名称、性格、音量也经快照下发；音量只在 `volume_rev` 变了时套用一次。
+  快照程序顺带把设备最近联系时间和音量转报给 Iris，页面据此显示在不在线。
+
 安装：建系统账户 `xixdesk`；`xix_desk_feed.py` 放 `/usr/local/lib/xix-desk/`；
-`/etc/xix-desk/env` 写 `XIX_DESK_BASE_URL`、`XIX_DESK_OWNER`（用户的 actor id）、可选的 `XIX_DESK_EXCLUDE`；
+`/etc/xix-desk/env` 写 `XIX_DESK_BASE_URL`、`XIX_DESK_OWNER`（用户的 actor id）、可选的 `XIX_DESK_EXCLUDE`、`XIX_DESK_VOICE_URL`；
 `/etc/xix-desk/token` 放只有 `read` 权限的令牌（root:root 0600）；启用 `xix-desk-feed.service`，再更新并重启 xix-voice。

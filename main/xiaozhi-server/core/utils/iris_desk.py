@@ -10,11 +10,14 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 PLACEHOLDER = "{{iris_desk}}"
-DEVICE_FIELDS = ("v", "waiting", "doing", "stuck", "next", "tasks", "projects")
+IDENTITY_PLACEHOLDER = "{{iris_identity}}"
+DEVICE_FIELDS = ("v", "waiting", "doing", "stuck", "next", "tasks", "projects", "volume", "volume_rev")
 MAX_BYTES = 256 * 1024
 DEFAULT_MAX_AGE = 300
 
 _settings: Dict[str, Any] = {"path": None, "max_age": DEFAULT_MAX_AGE}
+# 设备最近一次联系：取副屏数据或正在对话都算。只在内存里，给 xix-desk-feed 转报。
+_seen: Dict[str, Any] = {"at": None, "volume": None}
 
 
 def configure(config: Dict[str, Any]) -> None:
@@ -23,8 +26,19 @@ def configure(config: Dict[str, Any]) -> None:
     _settings["max_age"] = int(desk.get("max_age_seconds") or DEFAULT_MAX_AGE)
 
 
-def load(now: Optional[float] = None) -> Optional[Dict[str, Any]]:
-    """读快照；没配置、读不到、格式不对或过期都返回 None。"""
+def touch(volume: Optional[int] = None) -> None:
+    _seen["at"] = time.monotonic()
+    if volume is not None:
+        _seen["volume"] = volume
+
+
+def seen() -> Dict[str, Any]:
+    if _seen["at"] is None:
+        return {"age": None, "volume": None}
+    return {"age": int(time.monotonic() - _seen["at"]), "volume": _seen["volume"]}
+
+
+def _read() -> Optional[Dict[str, Any]]:
     if not _settings["path"]:
         return None
     try:
@@ -33,12 +47,19 @@ def load(now: Optional[float] = None) -> Optional[Dict[str, Any]]:
         if len(raw) > MAX_BYTES:
             return None
         data = json.loads(raw)
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) and data.get("v") == 1 else None
+
+
+def load(now: Optional[float] = None) -> Optional[Dict[str, Any]]:
+    """读快照；没配置、读不到、格式不对或过期都返回 None。"""
+    data = _read()
+    try:
         age = (time.time() if now is None else now) - float(data["updated_at"])
-    except (OSError, ValueError, KeyError, TypeError):
+    except (KeyError, ValueError, TypeError):
         return None
-    if data.get("v") != 1 or age > _settings["max_age"]:
-        return None
-    return data
+    return data if age <= _settings["max_age"] else None
 
 
 def device_payload(data: Dict[str, Any]) -> Dict[str, Any]:
@@ -48,7 +69,19 @@ def device_payload(data: Dict[str, Any]) -> Dict[str, Any]:
 
 def voice_context() -> str:
     """给模型看的文字版；每轮对话现读，不经过提示词缓存。"""
+    touch()
     data = load()
     if data is None:
         return "（现在读不到 Iris 的数据。用户问待办或项目时，直说暂时连不上，不要编。）"
     return str(data.get("voice") or "（没有待办和项目数据）")
+
+
+def identity_context() -> str:
+    """用户在 Iris 设备页定的名称和性格。快照过期也照用：它们不是会变旧的数据。"""
+    data = _read() or {}
+    lines = []
+    if data.get("name"):
+        lines.append(f"用户给你起的名字是「{data['name']}」，问起名字就说这个。")
+    if data.get("persona"):
+        lines.append(f"用户希望你的性格和说话方式：{data['persona']}\n与上面的说法不一致时，以这条为准。")
+    return "\n".join(lines)
