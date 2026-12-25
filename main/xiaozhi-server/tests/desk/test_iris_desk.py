@@ -239,7 +239,10 @@ def test_readings_are_spoken_but_not_shown():
                 spoken += done
             assert "".join(spoken) == "看阿布官网"
         assert tts._restore_original_text("看阿布官网") == "看abcd官网"
-        assert "「abcd」念作「阿布」" in iris_desk.identity_context()
+        assert "用户说「阿布」或同音的词，指的就是「abcd」" in iris_desk.identity_context()
+        iris_desk.configure({"iris_desk": {"readings": {"efgh": {"say": "effig", "heard": ["艾菲", "诶非"]}}}})
+        text = iris_desk.identity_context()
+        assert "「艾菲」「诶非」" in text and "「efgh」" in text and "effig" not in text
     finally:
         iris_desk.configure({})
     assert iris_desk.identity_context() == ""

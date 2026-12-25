@@ -227,6 +227,7 @@ iris_desk:
   # 读音表：左边是原文，右边是念法，只影响朗读，屏幕仍显示原文。写在 data/.config.yaml 里
   # readings:
   #   abcd: 阿布
+  #   efgh: {say: effig, heard: [艾菲, 诶非]}   # 念法和用户的叫法不同时
 
 # 系统错误时的回复
 system_error_response: "我这边出了点问题，过一会儿再试。"

@@ -22,7 +22,7 @@ SEEN_INTERVAL = 10
 TAG = __name__
 logger = setup_logging()
 
-_settings: Dict[str, Any] = {"path": None, "max_age": DEFAULT_MAX_AGE, "readings": {}, "seen_file": None}
+_settings: Dict[str, Any] = {"path": None, "max_age": DEFAULT_MAX_AGE, "readings": {}, "heard": {}, "seen_file": None}
 # 设备最近一次联系：取副屏数据或正在对话都算。写到 `iris_desk.seen_file`，给 xix-desk-feed 转报。
 _seen: Dict[str, Any] = {"volume": None, "written": None}
 
@@ -32,7 +32,14 @@ def configure(config: Dict[str, Any]) -> None:
     _settings["path"] = desk.get("snapshot") or None
     _settings["max_age"] = int(desk.get("max_age_seconds") or DEFAULT_MAX_AGE)
     _settings["seen_file"] = desk.get("seen_file") or None
-    _settings["readings"] = {str(k): str(v) for k, v in (desk.get("readings") or {}).items() if k and v}
+    _settings["readings"], _settings["heard"] = {}, {}
+    for word, value in (desk.get("readings") or {}).items():
+        # 简写是「原文: 念法」；念法和用户的叫法不同时写成 {say: 念法, heard: [叫法, …]}。
+        entry = value if isinstance(value, dict) else {"say": value}
+        if word and entry.get("say"):
+            say = str(entry["say"])
+            _settings["readings"][str(word)] = say
+            _settings["heard"][str(word)] = [str(h) for h in entry.get("heard") or [say]]
     _apply_readings(config)
 
 
@@ -128,6 +135,7 @@ def identity_context() -> str:
         lines.append(f"用户给你起的名字是「{data['name']}」，问起名字就说这个。")
     if data.get("persona"):
         lines.append(f"用户希望你的性格和说话方式：{data['persona']}\n与上面的说法不一致时，以这条为准。")
-    for word, reading in _settings["readings"].items():
-        lines.append(f"「{word}」念作「{reading}」。用户说「{reading}」或同音的词，指的就是「{word}」；你回答时照写「{word}」，不要拆成字母。")
+    for word in _settings["readings"]:
+        heard = "".join(f"「{h}」" for h in _settings["heard"][word])
+        lines.append(f"用户说{heard}或同音的词，指的就是「{word}」；你回答时照写「{word}」，不要拆成字母，也不要写成别的字。")
     return "\n".join(lines)
