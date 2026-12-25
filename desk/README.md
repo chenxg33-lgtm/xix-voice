@@ -1,0 +1,16 @@
+# 桌面副屏的数据
+
+```
+Iris（只读接口） ← xix-desk-feed（账户 xixdesk，持只读令牌） → /var/lib/xix-desk/desk.json
+                                                              ↓ 只读
+                              xix-voice：GET /xiaozhi/desk（副屏）、每轮对话的提示词（语音）
+```
+
+- 语音服务不持有 Iris 令牌，出网规则不用改。
+- 只取 `permission` 和隐私档都是 open / standard 的卡；没挂卡的任务、测试数据、其他档位一律不写进快照。
+- 快照里的任务标题会随对话发给语音服务所用的大模型。
+- 快照超过 `iris_desk.max_age_seconds`（默认 5 分钟）视为不可用：接口回 503，语音直说连不上。
+
+安装：建系统账户 `xixdesk`；`xix_desk_feed.py` 放 `/usr/local/lib/xix-desk/`；
+`/etc/xix-desk/env` 写 `XIX_DESK_BASE_URL`、`XIX_DESK_OWNER`（用户的 actor id）、可选的 `XIX_DESK_EXCLUDE`；
+`/etc/xix-desk/token` 放只有 `read` 权限的令牌（root:root 0600）；启用 `xix-desk-feed.service`，再更新并重启 xix-voice。
