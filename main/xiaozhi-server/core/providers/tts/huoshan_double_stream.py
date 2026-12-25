@@ -236,6 +236,7 @@ class TTSProvider(TTSProviderBase):
 
             ws_header = {
                 "X-Api-App-Key": self.appId,
+                "X-Api-Key": self.access_token,  # 新版控制台只认这个
                 "X-Api-Access-Key": self.access_token,
                 "X-Api-Resource-Id": self.resource_id,
                 "X-Api-Connect-Id": uuid.uuid4(),
@@ -792,6 +793,7 @@ class TTSProvider(TTSProviderBase):
                 # 创建新的WebSocket连接
                 ws_header = {
                     "X-Api-App-Key": self.appId,
+                    "X-Api-Key": self.access_token,  # 新版控制台只认这个
                     "X-Api-Access-Key": self.access_token,
                     "X-Api-Resource-Id": self.resource_id,
                     "X-Api-Connect-Id": uuid.uuid4(),
