@@ -1,8 +1,10 @@
 import asyncio
 from aiohttp import web
 from config.logger import setup_logging
+from core.api.desk_handler import DeskHandler
 from core.api.ota_handler import OTAHandler
 from core.api.vision_handler import VisionHandler
+from core.utils import iris_desk
 
 TAG = __name__
 
@@ -13,6 +15,8 @@ class SimpleHttpServer:
         self.logger = setup_logging()
         self.ota_handler = OTAHandler(config)
         self.vision_handler = VisionHandler(config)
+        self.desk_handler = DeskHandler(config)
+        iris_desk.configure(config)
 
     def _get_websocket_url(self, local_ip: str, port: int) -> str:
         """获取websocket地址
@@ -62,6 +66,10 @@ class SimpleHttpServer:
                             ),
                         ]
                     )
+                # 桌面副屏数据（待办、项目），设备令牌校验
+                app.add_routes(
+                    [web.get("/xiaozhi/desk", self.desk_handler.handle_get)]
+                )
                 # 添加路由
                 app.add_routes(
                     [

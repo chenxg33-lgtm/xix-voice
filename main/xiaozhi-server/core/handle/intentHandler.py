@@ -10,6 +10,7 @@ from core.providers.tts.dto.dto import ContentType
 from core.handle.helloHandle import checkWakeupWords
 from plugins_func.register import Action, ActionResponse
 from core.handle.sendAudioHandle import send_stt_message
+from core.handle.quickEndHandle import handle_quick_end
 from core.handle.reportHandle import enqueue_tool_report
 from core.utils.util import remove_punctuation_and_length
 from core.providers.tts.dto.dto import TTSMessageDTO, SentenceType
@@ -31,6 +32,10 @@ async def handle_user_intent(conn: "ConnectionHandler", text, speaker=None):
     # 检查是否有明确的退出命令
     _, filtered_text = remove_punctuation_and_length(text)
     if await check_direct_exit(conn, filtered_text):
+        return True
+
+    # 「没事了」「息屏」：不等大模型，回一声就结束
+    if await handle_quick_end(conn, text):
         return True
 
     # 检查是否是唤醒词

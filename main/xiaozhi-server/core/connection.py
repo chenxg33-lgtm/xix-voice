@@ -215,7 +215,7 @@ class ConnectionHandler:
             else:
                 self.client_ip = ws.remote_address[0]
             self.logger.bind(tag=TAG).info(
-                f"{self.client_ip} conn - Headers: {self.headers}"
+                f"{self.client_ip} conn - Headers: {sorted(self.headers)}"
             )
 
             self.device_id = self.headers.get("device-id", None)
@@ -368,9 +368,8 @@ class ConnectionHandler:
         if isinstance(message, str):
             await handleTextMessage(self, message)
         elif isinstance(message, bytes):
-            if self.vad is None or self.asr is None:
-                return
-
+            # 组件还没就绪也先入队：队列由识别线程消费，线程在组件齐了之后才启动，
+            # 这样刚连上时说的第一句话不会丢
             # 处理来自MQTT网关的音频包
             if self.conn_from_mqtt_gateway and len(message) >= 16:
                 handled = await self._process_mqtt_audio_message(message)
@@ -637,10 +636,6 @@ class ConnectionHandler:
 
             # 初始化声纹识别
             self._initialize_voiceprint()
-            # 打开语音识别通道
-            asyncio.run_coroutine_threadsafe(
-                self.asr.open_audio_channels(self), self.loop
-            )
 
             """加载记忆"""
             self._initialize_memory()
@@ -655,6 +650,12 @@ class ConnectionHandler:
 
         except Exception as e:
             self.logger.bind(tag=TAG).error(f"实例化组件失败: {e}")
+        finally:
+            # 打开语音识别通道：放在最后，积压的第一句话才会遇到完整的提示词和工具
+            if self.asr is not None and not self.need_bind:
+                asyncio.run_coroutine_threadsafe(
+                    self.asr.open_audio_channels(self), self.loop
+                )
 
     def _init_prompt_enhancement(self):
 
@@ -726,6 +727,26 @@ class ConnectionHandler:
             ))
             self.dialogue.put(Message(
                 role="assistant", content="再见，下次再聊~", is_temporary=True,
+            ))
+
+        # 示例3：听到别人开会，不接话
+        if "stay_silent" in tool_names:
+            tc_id = "fewshot_silent_001"
+            self.dialogue.put(Message(
+                role="user", content="那这个报价我们下周三之前再对一遍，你那边先发给他们", is_temporary=True,
+            ))
+            self.dialogue.put(Message(
+                role="assistant",
+                tool_calls=[{
+                    "id": tc_id,
+                    "function": {"arguments": "{}", "name": "stay_silent"},
+                    "type": "function", "index": 0,
+                }],
+                is_temporary=True,
+            ))
+            self.dialogue.put(Message(
+                role="tool", tool_call_id=tc_id,
+                content="已保持安静", is_temporary=True,
             ))
 
         self.logger.bind(tag=TAG).debug("已注入工具调用 few-shot 示例")

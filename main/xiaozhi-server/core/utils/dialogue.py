@@ -3,6 +3,7 @@ import re
 from typing import List, Dict
 from datetime import datetime
 
+from core.utils import iris_desk
 from core.utils.voiceprint_provider import UNKNOWN_SPEAKER_NAME
 
 
@@ -112,6 +113,17 @@ class Dialogue:
             full_prompt = full_prompt.replace(
                 "{{current_time}}", datetime.now().strftime("%H:%M")
             )
+
+            # 待办和项目每轮现读，不会被提示词缓存留住旧数据
+            if iris_desk.PLACEHOLDER in full_prompt:
+                full_prompt = full_prompt.replace(
+                    iris_desk.PLACEHOLDER, iris_desk.voice_context()
+                )
+
+            if iris_desk.IDENTITY_PLACEHOLDER in full_prompt:
+                full_prompt = full_prompt.replace(
+                    iris_desk.IDENTITY_PLACEHOLDER, iris_desk.identity_context()
+                )
 
             # 填充记忆
             if memory_str is not None:

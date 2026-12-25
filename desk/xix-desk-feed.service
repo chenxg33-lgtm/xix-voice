@@ -1,0 +1,32 @@
+[Unit]
+Description=xix 副屏快照（只读 Iris，写 /var/lib/xix-desk/desk.json）
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=xixdesk
+# 组用 xixvoice：快照 0640，只有语音服务能读
+Group=xixvoice
+# XIX_DESK_BASE_URL、XIX_DESK_OWNER、XIX_DESK_EXCLUDE
+EnvironmentFile=/etc/xix-desk/env
+LoadCredential=token:/etc/xix-desk/token
+Environment=XIX_DESK_TOKEN_FILE=%d/token
+Environment=XIX_DESK_OUT=/var/lib/xix-desk/desk.json
+ExecStart=/usr/bin/python3 /usr/local/lib/xix-desk/xix_desk_feed.py
+Restart=on-failure
+RestartSec=30
+StateDirectory=xix-desk
+StateDirectoryMode=0750
+UMask=0027
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target
