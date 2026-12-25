@@ -222,8 +222,8 @@ prompt_template: iris-base-prompt.txt
 iris_desk:
   snapshot: /var/lib/xix-desk/desk.json
   max_age_seconds: 300
-  # 设备最后联系时间写到哪个文件，给 xix-desk-feed 读；不配就不写
-  # seen_file: /path/to/seen.json
+  # 设备最后联系时间写到哪个文件，给 xix-desk-feed 读；去掉这行就不写
+  seen_file: /var/lib/xix-voice/seen/seen.json
   # 读音表：左边是原文，右边是念法，只影响朗读，屏幕仍显示原文。写在 data/.config.yaml 里
   # readings:
   #   abcd: 阿布
