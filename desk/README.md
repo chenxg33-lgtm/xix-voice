@@ -13,6 +13,15 @@ Iris（只读接口） ← xix-desk-feed（账户 xixdesk，持只读令牌） �
 
 - 设备页（Iris `/devices`）上的名称、性格、音量也经快照下发；音量只在 `volume_rev` 变了时套用一次。
   快照程序顺带把设备最近联系时间和音量转报给 Iris，页面据此显示在不在线。
+- 勿扰开关同理：快照里的 `quiet` 只在 `quiet_rev` 变了时套用一次，设备用 `X-Quiet` 报回实际状态。
+
+语音这边和副屏有关的行为：
+
+- 叫醒后设备立刻录音，连上再补发。识别组件没就绪时收到的声音先排队（`core/connection.py`），不会丢第一句话。
+- 不是对它说的话，模型调用 `stay_silent`（`plugins_func/functions/stay_silent.py`）：不出声，直接断开。靠模型判断，偶尔会判错。
+- 读音不对的名字写在服务器私有配置 `iris_desk.readings`，不要写进这个公开仓库。
+
+测试：在 `main/xiaozhi-server` 下跑 `python -m pytest -q tests/desk`。
 
 安装：建系统账户 `xixdesk`；`xix_desk_feed.py` 放 `/usr/local/lib/xix-desk/`；
 `/etc/xix-desk/env` 写 `XIX_DESK_BASE_URL`、`XIX_DESK_OWNER`（用户的 actor id）、可选的 `XIX_DESK_EXCLUDE`、`XIX_DESK_SEEN_FILE`（和语音服务配置的 `iris_desk.seen_file` 是同一个文件）；
