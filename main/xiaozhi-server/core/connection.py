@@ -728,6 +728,26 @@ class ConnectionHandler:
                 role="assistant", content="再见，下次再聊~", is_temporary=True,
             ))
 
+        # 示例3：听到别人开会，不接话
+        if "stay_silent" in tool_names:
+            tc_id = "fewshot_silent_001"
+            self.dialogue.put(Message(
+                role="user", content="那这个报价我们下周三之前再对一遍，你那边先发给他们", is_temporary=True,
+            ))
+            self.dialogue.put(Message(
+                role="assistant",
+                tool_calls=[{
+                    "id": tc_id,
+                    "function": {"arguments": "{}", "name": "stay_silent"},
+                    "type": "function", "index": 0,
+                }],
+                is_temporary=True,
+            ))
+            self.dialogue.put(Message(
+                role="tool", tool_call_id=tc_id,
+                content="已保持安静", is_temporary=True,
+            ))
+
         self.logger.bind(tag=TAG).debug("已注入工具调用 few-shot 示例")
 
     def _init_report_threads(self):
