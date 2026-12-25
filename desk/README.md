@@ -19,6 +19,8 @@ Iris（只读接口） ← xix-desk-feed（账户 xixdesk，持只读令牌） �
 
 - 叫醒后设备立刻录音，连上再补发。识别组件没就绪时收到的声音先排队（`core/connection.py`），不会丢第一句话。
 - 不是对它说的话，模型调用 `stay_silent`（`plugins_func/functions/stay_silent.py`）：不出声，直接断开。靠模型判断，偶尔会判错。
+- 「没事了」「不用了」「再见」和「息屏」「关屏幕」不经过大模型：回一声「好的」就断开（`core/handle/quickEndHandle.py`，只认整句）。
+  息屏调用设备的 `self.screen.turn_off`；设备没有这个工具时交给大模型回答。
 - 读音不对的名字写在服务器私有配置 `iris_desk.readings`，不要写进这个公开仓库。
 
 测试：在 `main/xiaozhi-server` 下跑 `python -m pytest -q tests/desk`。
