@@ -1,5 +1,6 @@
 """「没事了」「息屏」：不问大模型，回「好的」就结束。"""
 import asyncio
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -74,3 +75,10 @@ def test_turns_the_screen_off(monkeypatch):
 
 def test_older_firmware_without_the_tool(monkeypatch):
     assert run(monkeypatch, make_conn([]), "息屏") == (False, [], [])
+
+
+def test_a_long_hum_does_not_stall_the_server():
+    started = time.perf_counter()
+    text = "嗯" * 200 + "哦" * 200 + "怎么"
+    assert not quick.is_ending(text) and not quick.is_screen_off(text)
+    assert time.perf_counter() - started < 0.5

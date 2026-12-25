@@ -16,7 +16,7 @@ TAG = __name__
 SCREEN_OFF_TOOL = "self_screen_turn_off"
 
 # 只认整句。「好的」「可以」可能是在回答问题，不算。
-_LEAD = r"(?:艾瑞斯|爱瑞斯|iris|嗯+|啊|哦+|噢|那|好的?|行|ok)*"
+_LEAD = r"(?:艾瑞斯|爱瑞斯|iris|嗯|啊|哦|噢|那|好的?|行|ok)*"
 _TAIL = r"(?:了|啦|吧|啊|哈|呢|谢谢你?|艾瑞斯|iris)*"
 _END = re.compile(
     _LEAD
