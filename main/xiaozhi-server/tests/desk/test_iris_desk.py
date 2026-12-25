@@ -78,6 +78,18 @@ def test_collect_filters_and_counts(snapshot):
         assert hidden not in dumped
 
 
+def test_own_todo_is_not_waiting():
+    def is_what(state, **kw):
+        task = {"state": state, "assignee": None, "requested_by": None, **kw}
+        return feed.is_waiting(task, "me"), feed.is_own(task, "me")
+
+    assert is_what("todo", assignee="me") == (False, True)
+    assert is_what("in_progress", assignee="me") == (False, True)
+    assert is_what("todo", assignee="bot") == (False, False)
+    assert is_what("waiting_me", requested_by="me") == (True, False)
+    assert is_what("waiting_me", assignee="me") == (True, False)
+
+
 def test_failed_tier_lookup_aborts_round():
     class Broken(FakeIris):
         def get(self, path):

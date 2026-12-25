@@ -107,8 +107,12 @@ def quoted(key):
 
 
 def is_waiting(task, owner):
-    if task["state"] == "waiting_me":
-        return owner in (task.get("requested_by"), task.get("assignee"))
+    """有人停下来等用户一句话，才算"等用户"。"""
+    return task["state"] == "waiting_me" and owner in (task.get("requested_by"), task.get("assignee"))
+
+
+def is_own(task, owner):
+    """用户自己名下没做完的，是自己的待办。"""
     return task["state"] in ("todo", "in_progress") and task.get("assignee") == owner
 
 
@@ -136,11 +140,12 @@ def collect(iris, owner, exclude=frozenset(), cache=None, now=None):
     ]
     for t in tasks:
         t["waiting"] = is_waiting(t, owner)
-    # 等用户的在前，其次卡住的，再是在做的；同类里有截止日期的先，早的先。
-    rank = {"stuck": 1, "in_progress": 2, "todo": 3, "unassigned": 4, "parked": 5}
+        t["own"] = is_own(t, owner)
+    # 等用户的在前，其次卡住的，再是在做的，然后是用户自己的待办；同类里有截止日期的先，早的先。
+    rank = {"stuck": 1, "in_progress": 2, "todo": 4, "unassigned": 5, "parked": 6}
     tasks.sort(
         key=lambda t: (
-            0 if t["waiting"] else rank.get(t["state"], 3),
+            0 if t["waiting"] else 3 if t["own"] and t["state"] == "todo" else rank.get(t["state"], 4),
             t.get("due_at") or "9999",
             t.get("updated_at") or "",
         )
@@ -178,12 +183,16 @@ def collect(iris, owner, exclude=frozenset(), cache=None, now=None):
     waiting = [t for t in tasks if t["waiting"]]
     doing = sum(t["state"] == "in_progress" for t in tasks)
     stuck = sum(t["state"] == "stuck" for t in tasks)
-    screen = [t for t in tasks if t["waiting"] or t["state"] in ("stuck", "in_progress")]
+    own = sum(t["own"] for t in tasks)
+    screen = [t for t in tasks if t["waiting"] or t["own"] or t["state"] in ("stuck", "in_progress")]
     names = {k: clean(contexts[c["root"]]["title"], 24) if c["root"] in contexts else "" for k, c in contexts.items()}
 
-    voice = [f"总数：等用户 {len(waiting)} 件，在做 {doing} 件，卡住 {stuck} 件。", "任务（按先后）："]
+    voice = [
+        f"总数：等用户 {len(waiting)} 件，在做 {doing} 件，卡住 {stuck} 件；用户自己的待办 {own} 件。",
+        "任务（按先后）：",
+    ]
     for t in tasks[:VOICE_TASKS]:
-        state = "等用户处理" if t["waiting"] else STATE_TEXT[t["state"]]
+        state = "用户自己的待办" if t["own"] else STATE_TEXT[t["state"]]
         due = f"，截止 {str(t['due_at'])[:10]}" if t.get("due_at") else ""
         voice.append(f"- {clean(t['title'], 60)}（{names[t['context_key']]}，{state}{due}）")
     if len(tasks) > VOICE_TASKS:
