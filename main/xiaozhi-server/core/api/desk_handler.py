@@ -37,10 +37,3 @@ class DeskHandler(BaseHandler):
         return web.json_response(
             iris_desk.device_payload(data), headers={"Cache-Control": "no-store"}
         )
-
-    async def handle_seen(self, request):
-        """设备几秒前联系过、音量多少；只答本机上的 xix-desk-feed。"""
-        local = request.transport.get_extra_info("sockname")
-        if request.remote not in ("127.0.0.1", local[0] if local else None):
-            return web.json_response({"error": "forbidden"}, status=403)
-        return web.json_response(iris_desk.seen(), headers={"Cache-Control": "no-store"})

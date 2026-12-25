@@ -68,10 +68,7 @@ class SimpleHttpServer:
                     )
                 # 桌面副屏数据（待办、项目），设备令牌校验
                 app.add_routes(
-                    [
-                        web.get("/xiaozhi/desk", self.desk_handler.handle_get),
-                        web.get("/xiaozhi/desk/seen", self.desk_handler.handle_seen),
-                    ]
+                    [web.get("/xiaozhi/desk", self.desk_handler.handle_get)]
                 )
                 # 添加路由
                 app.add_routes(

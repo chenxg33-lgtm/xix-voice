@@ -171,38 +171,46 @@ def test_settings_kept_when_iris_fails():
     assert "volume" not in feed.device_settings(untouched, {}, {})
 
 
-def test_seen_is_reported_to_local_feed_only(snapshot, monkeypatch):
-    monkeypatch.setattr(iris_desk, "_seen", {"at": None, "volume": None})
+def test_seen_goes_through_file(snapshot, tmp_path, monkeypatch):
     path, data = snapshot
     feed.write_atomic(path, {**data, "volume": 60, "volume_rev": 1})
+    seen = tmp_path / "seen.json"
+    monkeypatch.setattr(iris_desk, "_seen", {"volume": None, "written": None})
+    iris_desk.configure({"iris_desk": {"snapshot": str(path), "seen_file": str(seen)}})
     token = AuthManager("k" * 32).generate_token("client", "device")
     headers = {"Authorization": f"Bearer {token}", "Device-Id": "device",
                "Client-Id": "client", "X-Volume": "45"}
     handler = DeskHandler({"server": {"auth_key": "k" * 32}})
+    assert feed.device_seen(None) == {} and feed.device_seen(str(seen)) == {}
 
     async def run():
         app = web.Application()
-        app.add_routes([web.get("/xiaozhi/desk", handler.handle_get),
-                        web.get("/xiaozhi/desk/seen", handler.handle_seen)])
+        app.add_routes([web.get("/xiaozhi/desk", handler.handle_get)])
         async with TestClient(TestServer(app)) as client:
-            url = str(client.make_url("")).rstrip("/")
-            ask = lambda: asyncio.to_thread(feed.device_seen, feed.Iris(url, "t").opener, url)
-            assert await ask() == {}
+            await client.get("/xiaozhi/desk", headers={**headers, "Device-Id": "z"})
+            assert not seen.exists()
             body = await (await client.get("/xiaozhi/desk", headers=headers)).json()
             assert (body["volume"], body["volume_rev"]) == (60, 1)
-            assert await ask() == {"seen_age": 0, "volume": 45}
 
     asyncio.run(run())
+    got = feed.device_seen(str(seen), now=time.time() + 40)
+    assert 39 <= got["seen_age"] <= 41 and got["volume"] == 45
 
-    class Remote:
-        remote = "192.0.2.7"
+    # 10 秒内不重写；对话不带音量，写的时候保留上次的。
+    seen.unlink()
+    iris_desk.touch()
+    assert not seen.exists()
+    iris_desk._seen["written"] -= iris_desk.SEEN_INTERVAL
+    iris_desk.touch()
+    assert feed.device_seen(str(seen))["volume"] == 45
+    for broken in ("", "[]", "{}", '{"at": "x"}'):
+        seen.write_text(broken)
+        assert feed.device_seen(str(seen)) == {}
 
-        class transport:
-            @staticmethod
-            def get_extra_info(_):
-                return ("192.0.2.1", 8003)
-
-    assert asyncio.run(handler.handle_seen(Remote())).status == 403
+    # 目录没了也不影响设备取数据。
+    iris_desk.configure({"iris_desk": {"seen_file": str(tmp_path / "gone" / "seen.json")}})
+    iris_desk._seen["written"] = None
+    iris_desk.touch(30)
 
 
 def test_readings_are_spoken_but_not_shown():

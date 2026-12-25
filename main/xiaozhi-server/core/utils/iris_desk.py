@@ -5,25 +5,33 @@
 """
 
 import json
+import os
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, Dict, Optional
+
+from config.logger import setup_logging
 
 PLACEHOLDER = "{{iris_desk}}"
 IDENTITY_PLACEHOLDER = "{{iris_identity}}"
 DEVICE_FIELDS = ("v", "waiting", "doing", "stuck", "next", "tasks", "projects", "volume", "volume_rev")
 MAX_BYTES = 256 * 1024
 DEFAULT_MAX_AGE = 300
+SEEN_INTERVAL = 10
+TAG = __name__
+logger = setup_logging()
 
-_settings: Dict[str, Any] = {"path": None, "max_age": DEFAULT_MAX_AGE, "readings": {}}
-# 设备最近一次联系：取副屏数据或正在对话都算。只在内存里，给 xix-desk-feed 转报。
-_seen: Dict[str, Any] = {"at": None, "volume": None}
+_settings: Dict[str, Any] = {"path": None, "max_age": DEFAULT_MAX_AGE, "readings": {}, "seen_file": None}
+# 设备最近一次联系：取副屏数据或正在对话都算。写到 `iris_desk.seen_file`，给 xix-desk-feed 转报。
+_seen: Dict[str, Any] = {"volume": None, "written": None}
 
 
 def configure(config: Dict[str, Any]) -> None:
     desk = config.get("iris_desk") or {}
     _settings["path"] = desk.get("snapshot") or None
     _settings["max_age"] = int(desk.get("max_age_seconds") or DEFAULT_MAX_AGE)
+    _settings["seen_file"] = desk.get("seen_file") or None
     _settings["readings"] = {str(k): str(v) for k, v in (desk.get("readings") or {}).items() if k and v}
     _apply_readings(config)
 
@@ -48,15 +56,30 @@ def _apply_readings(config: Dict[str, Any]) -> None:
 
 
 def touch(volume: Optional[int] = None) -> None:
-    _seen["at"] = time.monotonic()
+    """记下设备刚联系过。最多每 10 秒写一次；写失败只记日志，不影响设备。"""
     if volume is not None:
         _seen["volume"] = volume
+    path, now = _settings["seen_file"], time.monotonic()
+    if not path or (_seen["written"] is not None and now - _seen["written"] < SEEN_INTERVAL):
+        return
+    _seen["written"] = now
+    try:
+        _write_seen(Path(path), {"at": int(time.time()), "volume": _seen["volume"]})
+    except OSError as e:
+        logger.bind(tag=TAG).warning(f"写设备联系时间失败: {type(e).__name__}")
 
 
-def seen() -> Dict[str, Any]:
-    if _seen["at"] is None:
-        return {"age": None, "volume": None}
-    return {"age": int(time.monotonic() - _seen["at"]), "volume": _seen["volume"]}
+def _write_seen(path: Path, data: Dict[str, Any]) -> None:
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".seen.")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        # 另一个账户要读；谁能进这个目录由目录权限管。
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
 
 
 def _read() -> Optional[Dict[str, Any]]:
